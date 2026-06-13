@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Окружение
+.env
+
+# Сгенерированная БД (собирается из CSV скриптом)
+data/travelers/travelers.sqlite
+
+# LangSmith / eval артефакты
+.langsmith/
