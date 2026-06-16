@@ -7,17 +7,14 @@ from typing import Any, Callable
 from pydantic import ValidationError
 
 from travel_agent.prompts import CLASSIFIER_SYSTEM_PROMPT, build_classifier_prompt
-from travel_agent.schemas import RequestUnderstanding
+from travel_agent.schemas import RequestUnderstanding, validate_model
 
 
 LLMAdapter = Callable[[list[dict[str, str]]], Any]
-REQUEST_FIELD_NAMES = set(
-    getattr(
-        RequestUnderstanding,
-        "model_fields",
-        getattr(RequestUnderstanding, "__fields__", {}),
-    )
-)
+_request_fields = getattr(RequestUnderstanding, "model_fields", None)
+if _request_fields is None:  # pragma: no cover - pydantic v1 compatibility
+    _request_fields = getattr(RequestUnderstanding, "__fields__", {})
+REQUEST_FIELD_NAMES = set(_request_fields)
 
 CITY_TO_DESTINATION = {
     "istanbul": "IST",
@@ -111,10 +108,10 @@ def _coerce_understanding(value: Any, user_request: str) -> RequestUnderstanding
     if isinstance(value, dict):
         value.setdefault("user_request", user_request)
         try:
-            return RequestUnderstanding.parse_obj(value)
+            return validate_model(RequestUnderstanding, value)
         except ValidationError:
             value = _repair_common_llm_shape(value, user_request)
-            return RequestUnderstanding.parse_obj(value)
+            return validate_model(RequestUnderstanding, value)
 
     raise TypeError(f"Cannot parse classifier output of type {type(value)!r}")
 
@@ -148,6 +145,9 @@ def _repair_common_llm_shape(data: dict[str, Any], user_request: str) -> dict[st
 
 
 def _detect_intent(lowered: str) -> str:
+    if any(word in lowered for word in ["всегда ли", "что считается", "можно ли", "как вы это учитываете"]):
+        return "info"
+
     unsupported_words = [
         "оплати",
         "оплатить",
@@ -155,6 +155,9 @@ def _detect_intent(lowered: str) -> str:
         "купить",
         "забронируй",
         "забронировать",
+        "оформи",
+        "оформить",
+        "подтверди",
         "book and pay",
         "pay for",
     ]
@@ -166,6 +169,8 @@ def _detect_intent(lowered: str) -> str:
         "оставь те же",
         "те же даты",
         "бюджет сократ",
+        "пересчитай",
+        "пересобери",
         "budget reduced",
         "change the plan",
     ]
@@ -187,6 +192,11 @@ def _detect_intent(lowered: str) -> str:
         "порекомендуй",
         "спланируй",
         "поездку",
+        "поездка",
+        "нужна поездка",
+        "нужен",
+        "нужна",
+        "сделай",
         "тур",
         "маршрут",
         "recommend",
@@ -248,8 +258,11 @@ def _extract_dates(text: str) -> list[str]:
 
 
 def _extract_budget(lowered: str) -> int | None:
+    if "сократ" in lowered:
+        return None
+
     budget_match = re.search(
-        r"(?:бюджет|до|на|budget|under|up to)\s*(\d[\d\s_]{3,})",
+        r"(?:бюджет|до|на|уложись в|в пределах|budget|under|up to)\s*(\d[\d\s_]{3,})",
         lowered,
     )
     if not budget_match:
@@ -264,10 +277,17 @@ def _detect_constraints(lowered: str) -> list[str]:
     constraints: list[str] = []
     _append_if(constraints, "child_in_group", any(w in lowered for w in ["ребен", "ребён", "деть", "child", "kids"]))
     _append_if(constraints, "avoid_night_arrival", any(w in lowered for w in ["ночн", "night arrival", "late arrival"]))
+    _append_if(constraints, "avoid_early_departure", any(w in lowered for w in ["ранн", "early departure"]))
     _append_if(constraints, "baggage_required", any(w in lowered for w in ["багаж", "baggage", "luggage"]))
     _append_if(constraints, "breakfast_required", any(w in lowered for w in ["завтрак", "breakfast"]))
     _append_if(constraints, "free_cancellation_required", any(w in lowered for w in ["бесплатн", "отмен", "free cancellation"]))
-    _append_if(constraints, "direct_flight", any(w in lowered for w in ["прям", "direct flight", "nonstop"]))
+    _append_if(
+        constraints,
+        "direct_flight",
+        any(w in lowered for w in ["прямой", "прямые", "прямого", "прямым", "direct flight", "nonstop"]),
+    )
+    _append_if(constraints, "hotel_5_required", any(w in lowered for w in ["5*", "5 *", "5-зв", "5 зв", "five-star"]))
+    _append_if(constraints, "hotel_4plus_required", any(w in lowered for w in ["4*+", "4+", "4 *+", "4plus"]))
     _append_if(constraints, "beach", any(w in lowered for w in ["пляж", "beach"]))
     return constraints
 

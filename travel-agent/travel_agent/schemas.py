@@ -1,8 +1,17 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field
+
+try:
+    from pydantic import ConfigDict, field_validator
+except ImportError:  # pragma: no cover - pydantic v1 compatibility
+    ConfigDict = None  # type: ignore[assignment]
+    from pydantic import validator as _validator
+
+    def field_validator(*fields: str, mode: str = "after", **kwargs: Any):
+        return _validator(*fields, pre=(mode == "before"), **kwargs)
 
 
 Intent = Literal["info", "planning", "replanning", "data_lookup", "unsupported"]
@@ -24,9 +33,12 @@ ContextRoute = Literal[
 
 
 class StrictBaseModel(BaseModel):
-    class Config:
-        extra = "forbid"
-        anystr_strip_whitespace = True
+    if ConfigDict is not None:
+        model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    else:  # pragma: no cover - pydantic v1 compatibility
+        class Config:
+            extra = "forbid"
+            anystr_strip_whitespace = True
 
 
 class RequestUnderstanding(StrictBaseModel):
@@ -45,13 +57,13 @@ class RequestUnderstanding(StrictBaseModel):
     policy_topics: list[str] = Field(default_factory=list)
     scenario_tags: list[str] = Field(default_factory=list)
 
-    @validator(
+    @field_validator(
         "constraints",
         "missing_fields",
         "risk_flags",
         "policy_topics",
         "scenario_tags",
-        pre=True,
+        mode="before",
     )
     def _coerce_string_lists(cls, value: Any) -> list[str]:
         if value is None:
@@ -68,7 +80,7 @@ class ContextPlan(StrictBaseModel):
     policy_topics: list[str] = Field(default_factory=list)
     db_needs: list[str] = Field(default_factory=list)
 
-    @validator("policy_topics", "db_needs", pre=True)
+    @field_validator("policy_topics", "db_needs", mode="before")
     def _coerce_lists(cls, value: Any) -> list[str]:
         if value is None:
             return []
@@ -108,3 +120,12 @@ def model_to_dict(model: BaseModel) -> dict[str, Any]:
     if hasattr(model, "model_dump"):
         return model.model_dump()
     return model.dict()
+
+
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+def validate_model(model_cls: type[ModelT], data: Any) -> ModelT:
+    if hasattr(model_cls, "model_validate"):
+        return model_cls.model_validate(data)
+    return model_cls.parse_obj(data)

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Environment
+.env
+
+# Generated database
+data/travelers/travelers.sqlite
+
+# LangSmith / eval artifacts
+.langsmith/
+eval_results/
