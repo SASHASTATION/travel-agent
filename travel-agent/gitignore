@@ -25,3 +25,4 @@ data/travelers/travelers.sqlite
 
 # LangSmith / eval артефакты
 .langsmith/
+eval_results/

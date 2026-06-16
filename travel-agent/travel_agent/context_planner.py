@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from travel_agent.schemas import ContextPlan, RequestUnderstanding
+from travel_agent.schemas import ContextPlan, RequestUnderstanding, validate_model
 
 
 RISK_TOPIC_EXPANSION = {
@@ -77,7 +77,7 @@ def plan_context(understanding: RequestUnderstanding | dict[str, Any]) -> Contex
 def _coerce_understanding(value: RequestUnderstanding | dict[str, Any]) -> RequestUnderstanding:
     if isinstance(value, RequestUnderstanding):
         return value
-    return RequestUnderstanding.parse_obj(value)
+    return validate_model(RequestUnderstanding, value)
 
 
 def _plan_policy_topics(request: RequestUnderstanding) -> list[str]:
@@ -98,6 +98,8 @@ def _plan_policy_topics(request: RequestUnderstanding) -> list[str]:
             topics.append("direct_flight")
         elif constraint == "beach":
             topics.append("beach")
+        elif constraint in {"hotel_5_required", "hotel_4plus_required"}:
+            topics.append("hotel_breakfast")
 
     if request.intent in {"planning", "replanning"}:
         topics.append("booking")
